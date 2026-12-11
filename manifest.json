@@ -21,6 +21,20 @@
       "128": "icons/icon128.png"
     }
   },
+  "commands": {
+    "close-duplicates": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "Close duplicate tabs now"
+    },
+    "toggle-auto-dedup": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Toggle automatically closing duplicate tabs"
+    }
+  },
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

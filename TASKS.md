@@ -13,7 +13,7 @@ TinyTabTailor is a tiny Chrome extension to avoid duplicated tabs. It provides t
 
 ## Current status
 
-All accepted tasks are completed and user-verified in Chrome. T001–T003 core behavior, T004 auto-dedup toggle (action right-click checkbox, `chrome.storage.session` state) — all reproduced by the user after a full Chrome restart, including re-enabled auto-dedup and manual close while paused. The keeper nuance observed on 2026-11-12 (same-tab navigation from the oldest tab keeps both duplicates) was triaged as C007 and resolved by documenting it as intended behavior (D008). Remaining work: optional candidates C001/C002/C003 await triage.
+All accepted tasks are completed and user-verified in Chrome except T005. T001–T003 core behavior and T004 auto-dedup toggle (action right-click checkbox, `chrome.storage.session` state) — all reproduced by the user after a full Chrome restart, including re-enabled auto-dedup and manual close while paused. The keeper nuance observed on 2026-11-12 (same-tab navigation from the oldest tab keeps both duplicates) was triaged as C007 and resolved by documenting it as intended behavior (D008). T005 (keyboard shortcuts for dedupe and auto-dedup toggle, C008) is implemented and passes static/JSON checks but awaits manual Chrome verification (`chrome.commands` cannot be exercised in Node). Remaining triage: optional candidates C001/C002/C003.
 
 ## Current plan
 
@@ -39,12 +39,17 @@ This ordered list expresses the agreed execution order. Task IDs provide stable 
 - Selection basis: Accepted candidate C005 (intentional-duplicate presentation workflow needs a way to pause auto-dedup)
 - Last reviewed: 2026-11-12
 
+5. `T005` — Add keyboard shortcuts for manual dedupe and auto-dedup toggle
+
+- Selection basis: Accepted candidate C008 (partial revival of C004a) — key bindings in addition to the current left-click/right-click UI
+- Last reviewed: 2026-12-09
+
 ## Active work
 
-- Task: `none`
-- Current step: All accepted tasks (T001–T004) are completed and user-verified, including behavior after a full Chrome restart. C007 resolved via D008 (documentation, no code change). No agent-actionable task remains.
+- Task: `T005`
+- Current step: Implemented `chrome.commands` (`close-duplicates` = `Alt+Shift+A`, `toggle-auto-dedup` = `Alt+Shift+F`) and shared helpers in `src/background.js`/`manifest.json`. Static checks pass (`node --check`, `manifest.json` parse, `npm test` 8/8). Awaiting manual Chrome verification.
 - Waiting on: `user`
-- Required action: Choose the next candidate to accept — `C001` (fuzzy URL matching), `C002` (settings UI), `C003` (user- vs JS-initiated opens) — or declare the project complete.
+- Required action: Reload the unpacked extension, confirm both shortcuts at `chrome://extensions/shortcuts`, then report: `Alt+Shift+A` closes duplicates + count badge; `Alt+Shift+F` flips auto-dedup with an ON/OFF badge flash and the right-click checkbox tracks the change; left-click and menu checkbox behavior unchanged.
 
 ## Tasks
 
@@ -161,6 +166,34 @@ Use stable IDs. Append newly accepted work using the next unused ID. Never reuse
   - The `contextMenus` "action" context confirmed working in the user's Chrome (menu appears on right-click of the toolbar icon alongside Chrome's built-in entries)
   - No persistent visual signal while paused (state only visible in the right-click menu); could be revisited if the forgotten-pause risk proves annoying
 
+### T005 — Add keyboard shortcuts for manual dedupe and auto-dedup toggle
+
+- Status: in progress
+- Objective: Add user-configurable key bindings — in addition to, not replacing, the left-click dedupe and the right-click auto-dedup checkbox — for (a) closing duplicate tabs now and (b) toggling automatic dedup on/off.
+- Scope:
+  - `chrome.commands` declared in `manifest.json`: `close-duplicates` (suggested `Alt+Shift+A`) and `toggle-auto-dedup` (suggested `Alt+Shift+F`). No new permission (`chrome.commands` needs none).
+  - `chrome.commands.onCommand` handler routes to shared helpers; keyboard must not drift from the existing UI (left-click and menu checkbox unchanged).
+  - Brief `ON`/`OFF` badge flash on the toggle command to signal the new auto-dedup state (addresses the T004 "no persistent signal while paused" note).
+- Acceptance criteria:
+  - `chrome://extensions/shortcuts` lists both commands with the suggested keys (or lets the user assign them).
+  - `Alt+Shift+A` closes all duplicate tabs and flashes the count badge (same as left-click), regardless of the auto-dedup toggle state.
+  - `Alt+Shift+F` flips auto-dedup, flashes `ON` (blue) / `OFF` (grey), and the right-click menu checkbox reflects the new state.
+  - Toggling via the menu checkbox and via `Alt+Shift+F` stay consistent with each other.
+  - Existing T002/T003/T004 behaviors unchanged.
+- Implemented:
+  - `manifest.json`: added a `commands` section (`close-duplicates` → `Alt+Shift+A`, `toggle-auto-dedup` → `Alt+Shift+F`) with descriptions.
+  - `src/background.js`: extracted `runManualDedup()` (used by `action.onClicked` and the command) and `setAutoDedup(enabled)` / `flipAutoDedup()` (used by `contextMenus.onClicked`, `runtime.onStartup`, and the command) so all surfaces share one source of truth. `setAutoDedup` writes `chrome.storage.session` and syncs the checkbox via `chrome.contextMenus.update`. `flashBadge(text, color)` now also drives the `ON`/`OFF` toggle feedback (blue `#1a73e8` / grey `#5f6368`). Added the `chrome.commands.onCommand` listener keyed on `CMD_CLOSE_DUPLICATES` / `CMD_TOGGLE_AUTO_DEDUP`.
+- Verification:
+  - `node --check` passes on `src/background.js` and `src/dedup.js`; `manifest.json` parses as valid JSON; `npm test` 8/8 (dedup logic unchanged).
+  - `chrome.commands` dispatch cannot be exercised in Node; not yet user-verified in Chrome.
+- Remaining:
+  - User verification in Chrome: reload unpacked, confirm the two shortcuts, exercise dedupe/toggle keys, confirm the menu checkbox tracks the keyboard toggle and the badge shows ON/OFF.
+- Notes:
+  - Revives the keyboard half of C004a (previously superseded by menu-only T004); keys are additive, not a replacement.
+  - Keys are left-hand-only per user request; `Alt+Shift+D` avoided (conflicts with Dark Reader in the user's environment).
+  - `suggested_key` is a suggestion only: Chrome silently drops it on collision with a reserved shortcut at install; the user can always rebind at `chrome://extensions/shortcuts`.
+  - No separate macOS suggested key (user verified the Windows environment); on Mac `Alt`=Option and Option+Shift+A/F type dead-key characters (Ó/ƒ), so Mac users may need to rebind — revisit if Mac support is exercised.
+
 ## Decisions
 
 Record short project decisions that affect future implementation. Use a separate design document when analysis, alternatives, diagrams, or specifications become substantial.
@@ -253,6 +286,18 @@ Record short project decisions that affect future implementation. Use a separate
   - C007 resolved as documented behavior; no code change.
 - Related tasks: `T001`, `T003`
 
+### D009 — Dedicated `chrome.commands` with left-hand keys and toggle badge
+
+- Date: 2026-12-09
+- Status: accepted
+- Decision: Add keyboard shortcuts via two dedicated `chrome.commands` (`close-duplicates`, `toggle-auto-dedup`) rather than the reserved `_execute_action`; suggested keys `Alt+Shift+A` (dedupe) and `Alt+Shift+F` (toggle), both left-hand-only; the toggle command flashes an `ON`/`OFF` badge and keeps the right-click checkbox in sync. All key/state logic is funneled through shared helpers (`runManualDedup`, `setAutoDedup`, `flipAutoDedup`) so left-click, menu, and keyboard cannot drift apart.
+- Rationale: User chose a dedicated command for clarity over reusing `_execute_action`; picked keys by left-hand ergonomics after `Alt+Shift+D` was found to conflict with the Dark Reader extension; the badge closes the "forgotten pause" gap T004 noted, which a blind keyboard toggle would otherwise widen.
+- Consequences:
+  - `manifest.json` gains a `commands` section (no new permission).
+  - Auto-dedup pause now has a transient (3s, best-effort under MV3 idle termination) visual signal; still not persistent (see T004 note, `C002`).
+  - Suggested keys may be dropped on collision; users rebind at `chrome://extensions/shortcuts`.
+- Related tasks: `T002`, `T004`, `T005`
+
 ## Blocked items
 
 Keep the primary task entry authoritative. This section is a compact index for visibility.
@@ -307,7 +352,7 @@ Items awaiting acceptance, prioritization, or feasibility analysis. They are not
 - Origin: User presentation use case (2026-11-06): clone tabs intentionally, collect them in one window, close them later; the extension currently blocks the native "タブを複製" clone.
 - Question: Accept a global pause for automatic dedup via `chrome.commands` keyboard shortcut, with the flag in `chrome.storage.session`/`storage.local` and an icon/badge indication when paused?
 - Possible relationship: `T003`; minimal slice of `C002`
-- Disposition: not accepted (2026-11-11) — superseded by C005, which was accepted as `T004`; the right-click checkbox needs no keybinding management
+- Disposition: not accepted (2026-11-11) — superseded by C005, which was accepted as `T004`; the right-click checkbox needs no keybinding management. Keyboard shortcuts later revisited and accepted via C008 → `T005` (2026-12-09)
 - Notes:
   - User flow: shortcut to disable → clone tabs → shortcut to enable → toolbar click closes the duplicates (works with existing T002)
   - No browser/extension reload involved; toggle is instant
@@ -365,3 +410,12 @@ Items awaiting acceptance, prioritization, or feasibility analysis. They are not
   - Oldest-wins matches manual dedup (keeps lowest id) and is non-destructive to the working tab; the user called the observed behavior "not harmful even desirable"
   - "Always close the navigating tab" would match the P1 assumption but can close an older main working tab and jump to a newer duplicate elsewhere
   - Exact-match comparison (D003) is an alternative explanation for some observed non-closes; confirm with a controlled repro (older tab vs newer tab navigation to the same URL string) if B is considered
+
+### C008 — Keyboard shortcuts for dedupe and auto-dedup toggle
+
+- Origin: User discussion (2026-12-09): add key bindings for both actions in addition to the existing left-click/right-click UI; partial revival of C004a (previously superseded by menu-only T004).
+- Question: Should `chrome.commands` shortcuts trigger manual dedupe and flip the auto-dedup toggle, keeping the current UI intact and the two surfaces in sync?
+- Possible relationship: `T002`, `T003`, `T004`, `C004a`, `C002`
+- Disposition: accepted (2026-12-09) as `T005` (decision recorded in D009)
+- Notes:
+  - Resolved in discussion: dedicated `close-duplicates` command (not `_execute_action`); suggested keys `Alt+Shift+A` (dedupe) / `Alt+Shift+F` (toggle), left-hand-only; brief `ON`/`OFF` badge flash on toggle; keyboard and menu checkbox share one state via helpers.
