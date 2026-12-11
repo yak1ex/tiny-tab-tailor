@@ -13,7 +13,7 @@ TinyTabTailor is a tiny Chrome extension to avoid duplicated tabs. It provides t
 
 ## Current status
 
-All accepted tasks are completed and user-verified in Chrome except T005. T001–T003 core behavior and T004 auto-dedup toggle (action right-click checkbox, `chrome.storage.session` state) — all reproduced by the user after a full Chrome restart, including re-enabled auto-dedup and manual close while paused. The keeper nuance observed on 2026-11-12 (same-tab navigation from the oldest tab keeps both duplicates) was triaged as C007 and resolved by documenting it as intended behavior (D008). T005 (keyboard shortcuts for dedupe and auto-dedup toggle, C008) is implemented and passes static/JSON checks but awaits manual Chrome verification (`chrome.commands` cannot be exercised in Node). Remaining triage: optional candidates C001/C002/C003.
+All accepted tasks (T001–T005) are completed and user-verified in Chrome. T001–T003 core behavior and T004 auto-dedup toggle (action right-click checkbox, `chrome.storage.session` state) — all reproduced by the user after a full Chrome restart, including re-enabled auto-dedup and manual close while paused. The keeper nuance observed on 2026-11-12 (same-tab navigation from the oldest tab keeps both duplicates) was triaged as C007 and resolved by documenting it as intended behavior (D008). T005 keyboard shortcuts (`chrome.commands`: dedupe = `Alt+Shift+A`, toggle = `Alt+Shift+F`, with ON/OFF badge feedback) verified 2026-12-11; the `Alt+Shift+A` needing manual assignment while `Alt+Shift+F` auto-assigned is expected Chrome suggested-key collision behavior (diagnosed, no fix). Remaining triage: optional candidates C001/C002/C003.
 
 ## Current plan
 
@@ -42,14 +42,14 @@ This ordered list expresses the agreed execution order. Task IDs provide stable 
 5. `T005` — Add keyboard shortcuts for manual dedupe and auto-dedup toggle
 
 - Selection basis: Accepted candidate C008 (partial revival of C004a) — key bindings in addition to the current left-click/right-click UI
-- Last reviewed: 2026-12-09
+- Last reviewed: 2026-12-11
 
 ## Active work
 
-- Task: `T005`
-- Current step: Implemented `chrome.commands` (`close-duplicates` = `Alt+Shift+A`, `toggle-auto-dedup` = `Alt+Shift+F`) and shared helpers in `src/background.js`/`manifest.json`. Static checks pass (`node --check`, `manifest.json` parse, `npm test` 8/8). Awaiting manual Chrome verification.
+- Task: `none`
+- Current step: All accepted tasks (T001–T005) are completed and user-verified in Chrome. T005 keyboard shortcuts verified 2026-12-11; the `Alt+Shift+A` manual-set vs `Alt+Shift+F` auto-set asymmetry was diagnosed as expected Chrome suggested-key collision behavior (no fix). No agent-actionable task remains.
 - Waiting on: `user`
-- Required action: Reload the unpacked extension, confirm both shortcuts at `chrome://extensions/shortcuts`, then report: `Alt+Shift+A` closes duplicates + count badge; `Alt+Shift+F` flips auto-dedup with an ON/OFF badge flash and the right-click checkbox tracks the change; left-click and menu checkbox behavior unchanged.
+- Required action: Choose the next candidate to accept — `C001` (fuzzy URL matching), `C002` (settings UI), `C003` (user- vs JS-initiated opens) — or declare the project complete.
 
 ## Tasks
 
@@ -168,7 +168,7 @@ Use stable IDs. Append newly accepted work using the next unused ID. Never reuse
 
 ### T005 — Add keyboard shortcuts for manual dedupe and auto-dedup toggle
 
-- Status: in progress
+- Status: completed
 - Objective: Add user-configurable key bindings — in addition to, not replacing, the left-click dedupe and the right-click auto-dedup checkbox — for (a) closing duplicate tabs now and (b) toggling automatic dedup on/off.
 - Scope:
   - `chrome.commands` declared in `manifest.json`: `close-duplicates` (suggested `Alt+Shift+A`) and `toggle-auto-dedup` (suggested `Alt+Shift+F`). No new permission (`chrome.commands` needs none).
@@ -185,13 +185,14 @@ Use stable IDs. Append newly accepted work using the next unused ID. Never reuse
   - `src/background.js`: extracted `runManualDedup()` (used by `action.onClicked` and the command) and `setAutoDedup(enabled)` / `flipAutoDedup()` (used by `contextMenus.onClicked`, `runtime.onStartup`, and the command) so all surfaces share one source of truth. `setAutoDedup` writes `chrome.storage.session` and syncs the checkbox via `chrome.contextMenus.update`. `flashBadge(text, color)` now also drives the `ON`/`OFF` toggle feedback (blue `#1a73e8` / grey `#5f6368`). Added the `chrome.commands.onCommand` listener keyed on `CMD_CLOSE_DUPLICATES` / `CMD_TOGGLE_AUTO_DEDUP`.
 - Verification:
   - `node --check` passes on `src/background.js` and `src/dedup.js`; `manifest.json` parses as valid JSON; `npm test` 8/8 (dedup logic unchanged).
-  - `chrome.commands` dispatch cannot be exercised in Node; not yet user-verified in Chrome.
+  - User live-verified in Chrome (2026-12-11): shortcuts page lists three entries — the implicit `_execute_action` ("拡張機能を有効にする") plus the two declared commands. `Alt+Shift+A` closes duplicates with the count badge and fires whether auto-dedup is enabled or disabled; `Alt+Shift+F` toggles auto-dedup with the ON/OFF badge flash, synced with the right-click menu checkbox; left-click and menu behaviors unchanged.
+  - Observed asymmetry: `Alt+Shift+F` was auto-assigned from `suggested_key` at install, while `Alt+Shift+A` was left blank and had to be set manually. This is expected Chrome behavior, not a defect: `Alt+Shift+A` is a reserved Chrome native feature shortcut ("Focus on inactive dialogs" on Windows/Linux), and per the Chrome commands docs certain OS/Chrome shortcuts "always take priority over Extension command shortcuts and cannot be overridden", so Chrome does not auto-apply the suggested key for a command whose combo collides with one. Manual assignment at `chrome://extensions/shortcuts` after install is the intended workaround, and it works (native focus-dialog behavior only triggers when an inactive dialog exists, so the extension command otherwise fires). `Alt+Shift+F` is not reserved, so it auto-applied. No fix needed; optionally pick non-reserved combos in the future.
 - Remaining:
-  - User verification in Chrome: reload unpacked, confirm the two shortcuts, exercise dedupe/toggle keys, confirm the menu checkbox tracks the keyboard toggle and the badge shows ON/OFF.
+  - None.
 - Notes:
   - Revives the keyboard half of C004a (previously superseded by menu-only T004); keys are additive, not a replacement.
   - Keys are left-hand-only per user request; `Alt+Shift+D` avoided (conflicts with Dark Reader in the user's environment).
-  - `suggested_key` is a suggestion only: Chrome silently drops it on collision with a reserved shortcut at install; the user can always rebind at `chrome://extensions/shortcuts`.
+  - `suggested_key` is only a suggestion: Chrome does not auto-apply a combo that collides with a reserved OS/Chrome shortcut. `Alt+Shift+A` collides with Chrome's native "Focus on inactive dialogs" shortcut, so it stayed unbound at install and must be set manually at `chrome://extensions/shortcuts` (the user's resolution). `Alt+Shift+F` is unreserved and auto-applied. Consider a non-reserved combo if a future key must auto-assign.
   - No separate macOS suggested key (user verified the Windows environment); on Mac `Alt`=Option and Option+Shift+A/F type dead-key characters (Ó/ƒ), so Mac users may need to rebind — revisit if Mac support is exercised.
 
 ## Decisions
@@ -295,7 +296,7 @@ Record short project decisions that affect future implementation. Use a separate
 - Consequences:
   - `manifest.json` gains a `commands` section (no new permission).
   - Auto-dedup pause now has a transient (3s, best-effort under MV3 idle termination) visual signal; still not persistent (see T004 note, `C002`).
-  - Suggested keys may be dropped on collision; users rebind at `chrome://extensions/shortcuts`.
+  - Suggested keys may be dropped without auto-assignment when they collide with a reserved OS/Chrome shortcut; `Alt+Shift+A` is Chrome's native "Focus on inactive dialogs" combo, so it must be set manually at `chrome://extensions/shortcuts` after install.
 - Related tasks: `T002`, `T004`, `T005`
 
 ## Blocked items

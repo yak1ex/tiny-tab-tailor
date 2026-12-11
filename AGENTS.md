@@ -192,6 +192,7 @@ When changing a status, include enough evidence to explain why. Do not equate co
 
 - Chrome extension service workers are terminated when idle; state must be persisted to `chrome.storage` if needed across restarts.
 - `chrome.tabs.onCreated` fires for all new tabs; distinguishing user-initiated from JS-initiated tabs is not reliably possible with the extension API.
+- `chrome.commands` `suggested_key` is auto-applied only when the combo is free AND not a reserved shortcut; Chrome silently leaves such a command blank and the user must set it manually at `chrome://extensions/shortcuts`. Two collision sources: a reserved OS/Chrome shortcut (these "always take priority and cannot be overridden", e.g. `Alt+Shift+A` = "Focus on inactive dialogs") or a previously-installed extension. Only the first 4 commands can carry suggested keys. Detect blanks at install via `commands.getAll()` if you need to prompt the user. Prefer a combo absent from the Chrome keyboard-shortcuts support list to guarantee auto-assignment.
 
 ## 13. User handoff and action requests
 
